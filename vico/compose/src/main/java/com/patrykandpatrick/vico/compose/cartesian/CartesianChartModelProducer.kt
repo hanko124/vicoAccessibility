@@ -17,7 +17,6 @@
 package com.patrykandpatrick.vico.compose.cartesian
 
 import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +28,7 @@ import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartData
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartDataState
 import com.patrykandpatrick.vico.compose.common.rememberWrappedValue
 import com.patrykandpatrick.vico.core.cartesian.CartesianChart
+import com.patrykandpatrick.vico.core.cartesian.data.CartesianChartModel
 import com.patrykandpatrick.vico.core.cartesian.data.CartesianChartModelProducer
 import com.patrykandpatrick.vico.core.cartesian.data.CartesianChartRanges
 import com.patrykandpatrick.vico.core.cartesian.data.MutableCartesianChartRanges
@@ -40,21 +40,25 @@ import com.patrykandpatrick.vico.core.common.ValueWrapper
 import com.patrykandpatrick.vico.core.common.data.MutableExtraStore
 import com.patrykandpatrick.vico.core.common.getValue
 import com.patrykandpatrick.vico.core.common.setValue
-import java.util.UUID
-import kotlin.coroutines.CoroutineContext
-import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import java.util.UUID
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 internal val defaultCartesianDiffAnimationSpec: AnimationSpec<Float> =
   tween(durationMillis = Animation.DIFF_DURATION)
 
+
+/**
+ * Collects chart data state from the producer and manages animations.
+ *
+ * This function has been refactored to use AnimationManager for better separation of concerns.
+ */
 @Composable
 internal fun CartesianChartModelProducer.collectAsState(
   chart: CartesianChart,
@@ -62,95 +66,80 @@ internal fun CartesianChartModelProducer.collectAsState(
   animateIn: Boolean,
   ranges: MutableCartesianChartRanges,
 ): State<CartesianChartData> {
-  var previousHashCode by remember { ValueWrapper<Int?>(null) }
-  val hashCode = hashCode()
-  check(previousHashCode == null || hashCode == previousHashCode) { NEW_PRODUCER_ERROR_MESSAGE }
-  previousHashCode = hashCode
+  validateProducerUsage()
+
   val dataState = remember(chart.id) { CartesianChartDataState() }
   val extraStore = remember(chart.id) { MutableExtraStore() }
   val isInPreview = LocalInspectionMode.current
   val scope = rememberCoroutineScope { getCoroutineContext(isInPreview) }
   val chartState = rememberWrappedValue(chart)
+  val animationManager = remember(chart.id) { AnimationManager(scope, isInPreview) }
+
   LaunchRegistration(chart.id, animateIn, isInPreview) {
-    var mainAnimationJob: Job? = null
-    var animationFrameJob: Job? = null
-    var finalAnimationFrameJob: Job? = null
-    var isAnimationRunning: Boolean
-    var isAnimationFrameGenerationRunning = false
-    val startAnimation: (transformModel: suspend (key: Any, fraction: Float) -> Unit) -> Unit =
-      { transformModel ->
-        if (animationSpec != null && !isInPreview && (dataState.value.model != null || animateIn)) {
-          isAnimationRunning = true
-          mainAnimationJob =
-            scope.launch {
-              animate(
-                initialValue = Animation.range.start,
-                targetValue = Animation.range.endInclusive,
-                animationSpec = animationSpec,
-              ) { fraction, _ ->
-                when {
-                  !isAnimationRunning -> return@animate
-                  !isAnimationFrameGenerationRunning -> {
-                    isAnimationFrameGenerationRunning = true
-                    animationFrameJob =
-                      scope.launch {
-                        transformModel(chartState.value.id, fraction)
-                        isAnimationFrameGenerationRunning = false
-                      }
-                  }
-                  fraction == 1f -> {
-                    finalAnimationFrameJob =
-                      scope.launch(Dispatchers.Default) {
-                        animationFrameJob?.cancelAndJoin()
-                        transformModel(chartState.value.id, fraction)
-                        isAnimationFrameGenerationRunning = false
-                      }
-                  }
-                }
-              }
-            }
-        } else {
-          finalAnimationFrameJob =
-            scope.launch { transformModel(chartState.value.id, Animation.range.endInclusive) }
-        }
-      }
     scope.launch {
       registerForUpdates(
         key = chartState.value.id,
-        cancelAnimation = {
-          mainAnimationJob?.cancelAndJoin()
-          animationFrameJob?.cancelAndJoin()
-          finalAnimationFrameJob?.cancelAndJoin()
-          isAnimationRunning = false
-          isAnimationFrameGenerationRunning = false
+        cancelAnimation = { animationManager.cancelAnimations() },
+        startAnimation = { transformModel ->
+          animationManager.startAnimation(
+            animationSpec = animationSpec,
+            chartId = chartState.value.id,
+            hasExistingModel = dataState.value.model != null,
+            animateIn = animateIn,
+            transformModel = transformModel
+          )
         },
-        startAnimation = startAnimation,
         prepareForTransformation = { model, extraStore, ranges ->
           chartState.value.prepareForTransformation(model, extraStore, ranges)
         },
-        transform = { extraStore, fraction -> chartState.value.transform(extraStore, fraction) },
+        transform = { extraStore, fraction ->
+          chartState.value.transform(extraStore, fraction)
+        },
         hostExtraStore = extraStore,
         updateRanges = { model ->
-          ranges.reset()
-          if (model != null) {
-            chartState.value.updateRanges(ranges, model)
-            ranges.toImmutable()
-          } else {
-            CartesianChartRanges.Empty
-          }
+          updateChartRanges(ranges, model, chartState.value)
         },
-      ) { model, ranges, extraStore ->
-        dataState.set(model, ranges, extraStore)
-      }
+        onUpdate = { model, ranges, extraStore ->
+          dataState.set(model, ranges, extraStore)
+        }
+      )
     }
+
     return@LaunchRegistration {
-      mainAnimationJob?.cancel()
-      animationFrameJob?.cancel()
-      finalAnimationFrameJob?.cancel()
       unregisterFromUpdates(chartState.value.id)
     }
   }
+
   return dataState
+}
+
+/**
+ * Validates that the producer is being used correctly (no recreation).
+ */
+@Composable
+private fun CartesianChartModelProducer.validateProducerUsage() {
+  var previousHashCode by remember { ValueWrapper<Int?>(null) }
+  val hashCode = hashCode()
+  check(previousHashCode == null || hashCode == previousHashCode) { NEW_PRODUCER_ERROR_MESSAGE }
+  previousHashCode = hashCode
+}
+
+
+/**
+ * Updates chart ranges based on the model.
+ */
+private fun updateChartRanges(
+  ranges: MutableCartesianChartRanges,
+  model: CartesianChartModel?,
+  chart: CartesianChart
+): CartesianChartRanges {
+  ranges.reset()
+  return if (model != null) {
+    chart.updateRanges(ranges, model)
+    ranges.toImmutable()
+  } else {
+    CartesianChartRanges.Empty
+  }
 }
 
 @Composable
