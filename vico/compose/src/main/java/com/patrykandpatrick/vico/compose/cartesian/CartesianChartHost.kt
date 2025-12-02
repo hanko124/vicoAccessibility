@@ -45,6 +45,7 @@ import com.patrykandpatrick.vico.core.cartesian.CartesianDrawingContext
 import com.patrykandpatrick.vico.core.cartesian.data.CartesianChartModel
 import com.patrykandpatrick.vico.core.cartesian.data.CartesianChartModelProducer
 import com.patrykandpatrick.vico.core.cartesian.data.CartesianChartRanges
+import com.patrykandpatrick.vico.core.cartesian.data.RenderingState
 import com.patrykandpatrick.vico.core.cartesian.data.MutableCartesianChartRanges
 import com.patrykandpatrick.vico.core.cartesian.data.toImmutable
 import com.patrykandpatrick.vico.core.cartesian.getVisibleXRange
@@ -97,14 +98,15 @@ public fun CartesianChartHost(
   CartesianChartHostBox(modifier) {
     if (model != null) {
       CartesianChartHostImpl(
-        chart,
-        model,
-        scrollState,
-        zoomState,
-        ranges,
-        consumeMoveEvents,
-        previousModel,
-        extraStore,
+        chart = chart,
+        model = model,
+        modelProducer = modelProducer,
+        scrollState = scrollState,
+        zoomState = zoomState,
+        ranges = ranges,
+        consumeMoveEvents = consumeMoveEvents,
+        previousModel = previousModel,
+        extraStore = extraStore,
       )
     } else {
       placeholder()
@@ -141,14 +143,18 @@ public fun CartesianChartHost(
     ranges.reset()
     chart.updateRanges(ranges, model)
   }
+  // Create a dummy producer for static models (no rendering state tracking needed)
+  val dummyProducer = remember { CartesianChartModelProducer() }
+  
   CartesianChartHostBox(modifier) {
     CartesianChartHostImpl(
-      chart,
-      model,
-      scrollState,
-      zoomState,
-      ranges.toImmutable(),
-      consumeMoveEvents,
+      chart = chart,
+      model = model,
+      modelProducer = dummyProducer,
+      scrollState = scrollState,
+      zoomState = zoomState,
+      ranges = ranges.toImmutable(),
+      consumeMoveEvents = consumeMoveEvents,
     )
   }
 }
@@ -157,6 +163,7 @@ public fun CartesianChartHost(
 internal fun CartesianChartHostImpl(
   chart: CartesianChart,
   model: CartesianChartModel,
+  modelProducer: CartesianChartModelProducer,
   scrollState: VicoScrollState,
   zoomState: VicoZoomState,
   ranges: CartesianChartRanges,
@@ -250,9 +257,17 @@ internal fun CartesianChartHostImpl(
     canvasSize.height = size.height
 
     layerDimensions.clear()
+    
+    // Emit preparing state
+    modelProducer.emitRenderingState(RenderingState.Preparing(chart.id))
+    
     chart.prepare(measuringContext, layerDimensions)
 
-    if (chart.layerBounds.isEmpty) return@Canvas
+    if (chart.layerBounds.isEmpty) {
+      // Still emit rendered state even for empty charts
+      modelProducer.emitRenderingState(RenderingState.Rendered(chart.id))
+      return@Canvas
+    }
 
     zoomState.update(measuringContext, layerDimensions, chart.layerBounds, scrollState.value)
     scrollState.update(measuringContext, chart.layerBounds, layerDimensions)
@@ -272,7 +287,14 @@ internal fun CartesianChartHostImpl(
         zoomState.value,
       )
 
+    // Emit rendering state
+    modelProducer.emitRenderingState(RenderingState.Rendering(chart.id))
+    
     chart.draw(drawingContext)
+    
+    // Emit rendered state after drawing completes
+    modelProducer.emitRenderingState(RenderingState.Rendered(chart.id))
+    
     measuringContext.reset()
   }
 }

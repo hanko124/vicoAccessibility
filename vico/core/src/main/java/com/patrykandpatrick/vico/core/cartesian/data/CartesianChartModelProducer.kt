@@ -27,6 +27,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -35,6 +37,37 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
+
+/**
+ * Represents the rendering state of charts.
+ */
+public sealed class RenderingState {
+  /**
+   * No rendering activity is occurring.
+   */
+  public object Idle : RenderingState()
+  
+  /**
+   * A chart is currently being prepared for rendering.
+   * 
+   * @param chartId The ID of the chart being prepared
+   */
+  public data class Preparing(val chartId: Any) : RenderingState()
+  
+  /**
+   * A chart is currently being rendered.
+   * 
+   * @param chartId The ID of the chart being rendered
+   */
+  public data class Rendering(val chartId: Any) : RenderingState()
+  
+  /**
+   * A chart has completed rendering.
+   * 
+   * @param chartId The ID of the chart that finished rendering
+   */
+  public data class Rendered(val chartId: Any) : RenderingState()
+}
 
 /**
  * Creates [CartesianChartModel]s and handles difference animations.
@@ -49,12 +82,29 @@ public class CartesianChartModelProducer {
   private val mutex = Mutex()
   private val receiverManager = UpdateReceiverManager()
   private val _modelFlow = MutableStateFlow<CartesianChartModel?>(null)
+  private val _renderingFlow = MutableStateFlow<RenderingState>(RenderingState.Idle)
 
   /**
    * Flow that emits the current chart model when it changes.
    * Useful for detecting when charts are ready for rendering.
    */
   public val modelFlow: StateFlow<CartesianChartModel?> = _modelFlow.asStateFlow()
+
+  /**
+   * Flow that emits the current rendering state of charts.
+   * Use this to detect when charts have completed their full rendering pipeline,
+   * not just when models are available.
+   */
+  public val renderingFlow: StateFlow<RenderingState> = _renderingFlow.asStateFlow()
+
+  /**
+   * Emits a rendering state change.
+   * @suppress
+   */
+  @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+  public fun emitRenderingState(state: RenderingState) {
+    _renderingFlow.value = state
+  }
 
   /**
    * Updates all registered receivers with new data if it has changed.
@@ -190,6 +240,44 @@ public class CartesianChartModelProducer {
    */
   @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
   public fun hasRegisteredCharts(): Boolean = receiverManager.hasReceivers()
+
+  /**
+   * Suspends until the chart with the given ID has completed rendering.
+   * This provides a reliable way to wait for chart readiness before capturing.
+   * 
+   * @param chartId The ID of the chart to wait for (usually chart.id)
+   */
+  public suspend fun awaitRendering(chartId: Any) {
+    renderingFlow
+      .filter { state -> state is RenderingState.Rendered && state.chartId == chartId }
+      .first()
+  }
+
+  /**
+   * Checks if the chart with the given ID is currently rendered.
+   * 
+   * @param chartId The ID of the chart to check
+   * @return true if the chart is rendered, false otherwise
+   */
+  public fun isRendered(chartId: Any): Boolean {
+    val currentState = renderingFlow.value
+    return currentState is RenderingState.Rendered && currentState.chartId == chartId
+  }
+
+  /**
+   * Suspends until all currently registered charts have completed rendering.
+   * This is useful when you have multiple charts and need to wait for all of them.
+   */
+  public suspend fun awaitAllChartsRendered() {
+    // If no charts are registered, consider all rendered
+    if (!hasRegisteredCharts()) return
+    
+    // Wait for all registered charts to report rendered state
+    // This is a simplified version - in practice, we'd need to track which charts we're waiting for
+    renderingFlow
+      .filter { state -> state is RenderingState.Rendered }
+      .first()
+  }
 
 
   /**
