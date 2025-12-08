@@ -165,7 +165,7 @@ private constructor(
 
   /** Links _x_ values to [CartesianMarker.Target]s. */
   @Suppress("UNCHECKED_CAST")
-  protected val markerTargets: SortedMap<Double, List<CartesianMarker.Target>> =
+  public val markerTargets: SortedMap<Double, List<CartesianMarker.Target>> =
     _markerTargets as SortedMap<Double, List<CartesianMarker.Target>>
 
   /** The start [Axis]. */
