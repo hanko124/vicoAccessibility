@@ -16,11 +16,32 @@
 
 package com.patrykandpatrick.vico.sample.compose
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CollectionInfo
+import androidx.compose.ui.semantics.CollectionItemInfo
+import androidx.compose.ui.semantics.collectionInfo
+import androidx.compose.ui.semantics.collectionItemInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.ScrollAxisRange
+import androidx.compose.ui.semantics.horizontalScrollAxisRange
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.scrollBy
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.unit.Constraints
+import com.patrykandpatrick.vico.compose.cartesian.rememberCartesianChartDrawState
+import com.patrykandpatrick.vico.core.cartesian.Scroll
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -140,7 +161,7 @@ private val data =
         2020 to 16.45,
       ),
     "Nuanced-language interpretation" to mapOf(2019 to -100, 2021 to 2.73, 2022 to 8.2),
-    "Programming" to mapOf(2021 to -100, 2022 to -48.04, 2023 to -12.64),
+    "Programming" to mapOf(2021 to -100, 2022 to -48.04, 2023 to -12.64, 2024 to -10.00, 2025 to -9.00, 2026 to -5.00)
   )
 
 @Composable
@@ -154,6 +175,152 @@ fun JetpackComposeAITestScores(modifier: Modifier = Modifier) {
     }
   }
   JetpackComposeAITestScores(modelProducer, modifier)
+}
+
+@Composable
+private fun AccessibleAITestScoresChart(
+  modelProducer: CartesianChartModelProducer,
+  modifier: Modifier = Modifier,
+) {
+  val scrollState = rememberVicoScrollState(scrollEnabled = true)
+  val drawState = rememberCartesianChartDrawState()
+  val density = LocalDensity.current
+  val coroutineScope = rememberCoroutineScope()
+  val lineColors = listOf(Color(0xff916cda), Color(0xffd877d8), Color(0xfff094bb))
+  val legendItemLabelComponent = rememberTextComponent(vicoTheme.textColor)
+
+  Box(modifier) {
+    CartesianChartHost(
+      chart =
+        rememberCartesianChart(
+          rememberLineCartesianLayer(
+            LineCartesianLayer.LineProvider.series(
+              lineColors.map { color ->
+                LineCartesianLayer.rememberLine(
+                  fill = LineCartesianLayer.LineFill.single(fill(color)),
+                  areaFill = null,
+                  pointProvider =
+                    LineCartesianLayer.PointProvider.single(
+                      LineCartesianLayer.point(
+                        rememberShapeComponent(fill(color), CorneredShape.Pill)
+                      )
+                    ),
+                )
+              }
+            )
+          ),
+          startAxis = VerticalAxis.rememberStart(),
+          bottomAxis = HorizontalAxis.rememberBottom(),
+          marker = rememberMarker(),
+          legend =
+            rememberVerticalLegend(
+              items = { extraStore ->
+                extraStore[LegendLabelKey].forEachIndexed { index, label ->
+                  add(
+                    LegendItem(
+                      shapeComponent(fill(lineColors[index]), CorneredShape.Pill),
+                      legendItemLabelComponent,
+                      label,
+                    )
+                  )
+                }
+              },
+              padding = insets(top = 16.dp),
+            ),
+          decorations = listOf(rememberHorizontalLine()),
+        ),
+      modelProducer = modelProducer,
+      modifier = Modifier.height(300.dp),
+      scrollState = scrollState,
+      drawState = drawState,
+    )
+
+    // Per-point accessibility overlay — no pointer-input; touches fall through to the chart.
+    // y=0 equals the "Human score" baseline.
+    if (drawState.isReady) {
+      val scroll = scrollState.value // subscribes to scroll; recomposes on every scroll tick
+      val nodeSizePx = with(density) { 48.dp.toPx() }
+      val halfPx = nodeSizePx / 2f
+      val seriesEntries = data.entries.toList()
+
+      Box(
+        Modifier.matchParentSize().semantics {
+          isTraversalGroup = true
+          contentDescription = "AI test scores line chart, ${seriesEntries.size} series"
+          collectionInfo =
+            CollectionInfo(
+              rowCount = seriesEntries.size,
+              columnCount = seriesEntries.maxOf { it.value.size },
+            )
+          horizontalScrollAxisRange =
+            ScrollAxisRange(value = { scrollState.value }, maxValue = { scrollState.maxValue })
+          scrollBy { x, _ ->
+            coroutineScope.launch { scrollState.scroll(Scroll.Relative.pixels(x)) }
+            true
+          }
+        }
+      ) {
+        Layout(
+          content = {
+            var flatIndex = 0
+            seriesEntries.forEachIndexed { seriesIndex, (seriesName, seriesData) ->
+              seriesData.entries.forEachIndexed { pointIndex, (year, value) ->
+                val idx = flatIndex++
+                val v = value.toDouble()
+                val absVal = if (v >= 0.0) v else -v
+                val dir = if (v >= 0.0) "above" else "below"
+                val formatted =
+                  if (absVal % 1.0 == 0.0) "${absVal.toInt()}" else "%.2f".format(absVal)
+                Spacer(
+                  Modifier.semantics {
+                    traversalIndex = idx.toFloat()
+                    contentDescription =
+                      "$seriesName, $year: $formatted points $dir human performance"
+                    collectionItemInfo =
+                      CollectionItemInfo(
+                        rowIndex = seriesIndex,
+                        rowSpan = 1,
+                        columnIndex = pointIndex,
+                        columnSpan = 1,
+                      )
+                  }
+                )
+              }
+            }
+          }
+        ) { measurables, constraints ->
+          val sizePx = nodeSizePx.roundToInt()
+          val placeables = measurables.map { it.measure(Constraints.fixed(sizePx, sizePx)) }
+          layout(constraints.maxWidth, constraints.maxHeight) {
+            var placeableIdx = 0
+            seriesEntries.forEach { (_, seriesData) ->
+              seriesData.entries.forEach { (year, value) ->
+                val px = drawState.pointX(year.toDouble(), scroll)
+                val py = drawState.pointY(value.toDouble())
+                placeables[placeableIdx++].place(
+                  (px - halfPx).roundToInt(),
+                  (py - halfPx).roundToInt(),
+                )
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun AccessibleJetpackComposeAccessibleLineChart(modifier: Modifier = Modifier) {
+  val modelProducer = remember { CartesianChartModelProducer() }
+  LaunchedEffect(Unit) {
+    modelProducer.runTransaction {
+      // Learn more: https://patrykandpatrick.com/vmml6t.
+      lineSeries { data.forEach { (_, map) -> series(map.keys, map.values) } }
+      extras { extraStore -> extraStore[LegendLabelKey] = data.keys }
+    }
+  }
+  AccessibleAITestScoresChart(modelProducer, modifier)
 }
 
 @Composable

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -30,7 +31,10 @@ import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.collectionItemInfo
+import androidx.compose.ui.semantics.ScrollAxisRange
+import androidx.compose.ui.semantics.horizontalScrollAxisRange
 import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.tooling.preview.Preview
@@ -46,7 +50,9 @@ import com.patrykandpatrick.vico.compose.cartesian.rememberVicoScrollState
 import com.patrykandpatrick.vico.core.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.core.cartesian.axis.VerticalAxis
 import com.patrykandpatrick.vico.core.cartesian.data.CartesianChartModelProducer
+import com.patrykandpatrick.vico.core.cartesian.Scroll
 import com.patrykandpatrick.vico.core.cartesian.data.lineSeries
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.math.roundToInt
 
@@ -84,6 +90,7 @@ private fun JetpackComposeAccessibleLineChart(
   val scrollState = rememberVicoScrollState()
   val drawState = rememberCartesianChartDrawState()
   val density = LocalDensity.current
+  val coroutineScope = rememberCoroutineScope()
 
   Box(modifier) {
     CartesianChartHost(
@@ -111,6 +118,12 @@ private fun JetpackComposeAccessibleLineChart(
           isTraversalGroup = true
           contentDescription = "Monthly Sales line chart, ${chartData.size} data points"
           collectionInfo = CollectionInfo(rowCount = 1, columnCount = chartData.size)
+          horizontalScrollAxisRange =
+            ScrollAxisRange(value = { scrollState.value }, maxValue = { scrollState.maxValue })
+          scrollBy { x, _ ->
+            coroutineScope.launch { scrollState.scroll(Scroll.Relative.pixels(x)) }
+            true
+          }
         }
       ) {
         Layout(
