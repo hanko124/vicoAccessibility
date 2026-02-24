@@ -16,6 +16,7 @@
 
 package com.patrykandpatrick.vico.sample
 
+import com.patrykandpatrick.vico.sample.compose.JetpackComposeAccessibleLineChart
 import com.patrykandpatrick.vico.sample.compose.JetpackComposeAITestScores
 import com.patrykandpatrick.vico.sample.compose.JetpackComposeBasicColumnChart
 import com.patrykandpatrick.vico.sample.compose.JetpackComposeBasicComboChart
@@ -40,16 +41,19 @@ actual val Charts.overridden: LinkedHashMap<UIFramework, List<Chart>>?
     linkedMapOf(
       UIFramework.JetpackCompose to
         default(
-          { JetpackComposeBasicColumnChart(it) },
-          { JetpackComposeBasicLineChart(it) },
-          { JetpackComposeBasicComboChart(it) },
-          { JetpackComposeAITestScores(it) },
-          { JetpackComposeDailyDigitalMediaUse(it) },
-          { JetpackComposeTemperatureAnomalies(it) },
-          { JetpackComposeElectricCarSales(it) },
-          { JetpackComposeRockMetalRatios(it) },
-          { JetpackComposeGoldPrices(it) },
-        ),
+            { JetpackComposeBasicColumnChart(it) },
+            { JetpackComposeBasicLineChart(it) },
+            { JetpackComposeBasicComboChart(it) },
+            { JetpackComposeAITestScores(it) },
+            { JetpackComposeDailyDigitalMediaUse(it) },
+            { JetpackComposeTemperatureAnomalies(it) },
+            { JetpackComposeElectricCarSales(it) },
+            { JetpackComposeRockMetalRatios(it) },
+            { JetpackComposeGoldPrices(it) },
+          ) +
+          listOf(
+            Chart(Chart.Details.AccessibleLineChart) { JetpackComposeAccessibleLineChart(it) }
+          ),
       UIFramework.ComposeMultiplatform to ComposeMultiplatform,
       UIFramework.Views to
         default(

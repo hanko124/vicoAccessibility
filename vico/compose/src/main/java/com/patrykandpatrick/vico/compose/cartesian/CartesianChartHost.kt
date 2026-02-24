@@ -89,6 +89,7 @@ public fun CartesianChartHost(
   animationSpec: AnimationSpec<Float>? = defaultCartesianDiffAnimationSpec,
   animateIn: Boolean = true,
   consumeMoveEvents: Boolean = false,
+  drawState: CartesianChartDrawState? = null,
   placeholder: @Composable BoxScope.() -> Unit = {},
 ) {
   val mutableRanges = remember { MutableCartesianChartRanges() }
@@ -107,6 +108,7 @@ public fun CartesianChartHost(
         consumeMoveEvents = consumeMoveEvents,
         previousModel = previousModel,
         extraStore = extraStore,
+        drawState = drawState,
       )
     } else {
       placeholder()
@@ -137,6 +139,7 @@ public fun CartesianChartHost(
   scrollState: VicoScrollState = rememberVicoScrollState(),
   zoomState: VicoZoomState = rememberDefaultVicoZoomState(scrollState.scrollEnabled),
   consumeMoveEvents: Boolean = false,
+  drawState: CartesianChartDrawState? = null,
 ) {
   val ranges = remember { MutableCartesianChartRanges() }
   remember(chart, model) {
@@ -145,7 +148,7 @@ public fun CartesianChartHost(
   }
   // Create a dummy producer for static models (no rendering state tracking needed)
   val dummyProducer = remember { CartesianChartModelProducer() }
-  
+
   CartesianChartHostBox(modifier) {
     CartesianChartHostImpl(
       chart = chart,
@@ -155,6 +158,7 @@ public fun CartesianChartHost(
       zoomState = zoomState,
       ranges = ranges.toImmutable(),
       consumeMoveEvents = consumeMoveEvents,
+      drawState = drawState,
     )
   }
 }
@@ -170,6 +174,7 @@ internal fun CartesianChartHostImpl(
   consumeMoveEvents: Boolean,
   previousModel: CartesianChartModel? = null,
   extraStore: ExtraStore = ExtraStore.Empty,
+  drawState: CartesianChartDrawState? = null,
 ) {
   val canvasSize = remember { MutableSize() }
   var markerX by rememberSaveable { mutableStateOf<Double?>(null) }
@@ -291,7 +296,18 @@ internal fun CartesianChartHostImpl(
     modelProducer.emitRenderingState(RenderingState.Rendering(chart.id))
     
     chart.draw(drawingContext)
-    
+
+    val yRange = ranges.getYRange(null)
+    drawState?.update(
+      layerBounds = chart.layerBounds,
+      xSpacing = layerDimensions.xSpacing,
+      startPadding = layerDimensions.startPadding,
+      minX = ranges.minX,
+      xStep = ranges.xStep,
+      minY = yRange.minY,
+      yLength = yRange.length,
+    )
+
     // Emit rendered state after drawing completes
     modelProducer.emitRenderingState(RenderingState.Rendered(chart.id))
     
