@@ -56,6 +56,7 @@ class Chart(internal val details: Details, internal val content: @Composable (Mo
       val AccessibleLineChart = Details("Accessible line chart (TalkBack)")
       val AccessibleLineChartInputTest = Details("Accessible line chart (input test)")
       val AccessibleChunksLineChart = Details("Accessible line charts chunks")
+      val ImageFromChartTest = Details("Image from chart test")
     }
   }
 }
