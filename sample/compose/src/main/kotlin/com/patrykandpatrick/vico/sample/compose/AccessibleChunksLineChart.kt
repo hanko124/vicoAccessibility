@@ -1,3 +1,19 @@
+/*
+ * Copyright 2025 by Patryk Goworowski and Patrick Michalik.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package com.patrykandpatrick.vico.sample.compose
 
 import androidx.compose.foundation.layout.Box
@@ -8,26 +24,22 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.CollectionItemInfo
+import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.horizontalScrollAxisRange
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
-import androidx.compose.ui.unit.Constraints
-import com.patrykandpatrick.vico.compose.cartesian.rememberCartesianChartDrawState
-import com.patrykandpatrick.vico.core.cartesian.Scroll
-import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
 import com.patrykandpatrick.vico.compose.cartesian.axis.rememberBottom
@@ -36,54 +48,31 @@ import com.patrykandpatrick.vico.compose.cartesian.layer.point
 import com.patrykandpatrick.vico.compose.cartesian.layer.rememberLine
 import com.patrykandpatrick.vico.compose.cartesian.layer.rememberLineCartesianLayer
 import com.patrykandpatrick.vico.compose.cartesian.rememberCartesianChart
+import com.patrykandpatrick.vico.compose.cartesian.rememberCartesianChartDrawState
 import com.patrykandpatrick.vico.compose.cartesian.rememberVicoScrollState
-import com.patrykandpatrick.vico.compose.common.component.rememberLineComponent
 import com.patrykandpatrick.vico.compose.common.component.rememberShapeComponent
 import com.patrykandpatrick.vico.compose.common.component.rememberTextComponent
 import com.patrykandpatrick.vico.compose.common.component.shapeComponent
 import com.patrykandpatrick.vico.compose.common.fill
 import com.patrykandpatrick.vico.compose.common.insets
 import com.patrykandpatrick.vico.compose.common.rememberVerticalLegend
-import com.patrykandpatrick.vico.compose.common.shape.rounded
 import com.patrykandpatrick.vico.compose.common.vicoTheme
+import com.patrykandpatrick.vico.core.cartesian.Scroll
 import com.patrykandpatrick.vico.core.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.core.cartesian.axis.VerticalAxis
 import com.patrykandpatrick.vico.core.cartesian.data.CartesianChartModelProducer
 import com.patrykandpatrick.vico.core.cartesian.data.lineSeries
-import com.patrykandpatrick.vico.core.cartesian.decoration.HorizontalLine
 import com.patrykandpatrick.vico.core.cartesian.layer.LineCartesianLayer
 import com.patrykandpatrick.vico.core.common.LegendItem
-import com.patrykandpatrick.vico.core.common.Position
 import com.patrykandpatrick.vico.core.common.data.ExtraStore
 import com.patrykandpatrick.vico.core.common.shape.CorneredShape
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlin.math.roundToInt
 
-private val LegendLabelKey = ExtraStore.Key<Set<String>>()
+private val chunksLegendLabelKey = ExtraStore.Key<Set<String>>()
 
-@Composable
-private fun rememberHorizontalLine(): HorizontalLine {
-  val fill = fill(Color(0xfffdc8c4))
-  val line = rememberLineComponent(fill = fill, thickness = 2.dp)
-  val labelComponent =
-    rememberTextComponent(
-      margins = insets(start = 6.dp),
-      padding = insets(start = 8.dp, end = 8.dp, bottom = 2.dp),
-      background =
-        shapeComponent(fill, CorneredShape.rounded(bottomLeft = 4.dp, bottomRight = 4.dp)),
-    )
-  return remember {
-    HorizontalLine(
-      y = { 0.0 },
-      line = line,
-      labelComponent = labelComponent,
-      label = { "Human score" },
-      verticalLabelPosition = Position.Vertical.Bottom,
-    )
-  }
-}
-
-
-private val data =
+private val chunksData =
   mapOf<String, Map<Int, Number>>(
     "Image recognition" to
       mapOf(
@@ -123,8 +112,7 @@ private val data =
   )
 
 @Composable
-private fun AccessibleChunksLineChart(
-  isChunks: Boolean,
+private fun JetpackComposeAccessibleChunksLineChart(
   modelProducer: CartesianChartModelProducer,
   modifier: Modifier = Modifier,
 ) {
@@ -161,7 +149,7 @@ private fun AccessibleChunksLineChart(
           legend =
             rememberVerticalLegend(
               items = { extraStore ->
-                extraStore[LegendLabelKey].forEachIndexed { index, label ->
+                extraStore[chunksLegendLabelKey].forEachIndexed { index, label ->
                   add(
                     LegendItem(
                       shapeComponent(fill(lineColors[index]), CorneredShape.Pill),
@@ -187,21 +175,14 @@ private fun AccessibleChunksLineChart(
       val scroll = scrollState.value // subscribes to scroll; recomposes on every scroll tick
       val nodeSizePx = with(density) { 48.dp.toPx() }
       val halfPx = nodeSizePx / 2f
-      val seriesEntries = data.entries.toList()
+      val seriesEntries = chunksData.entries.toList()
       val allYears = seriesEntries.first().value.keys.toList()
 
       Box(
         Modifier.matchParentSize().semantics {
           isTraversalGroup = true
           contentDescription = "AI test scores line chart, ${seriesEntries.size} series"
-          collectionInfo =
-            if (isChunks)
-              CollectionInfo(rowCount = 1, columnCount = allYears.size)
-            else
-              CollectionInfo(
-                rowCount = seriesEntries.size,
-                columnCount = seriesEntries.maxOf { it.value.size },
-              )
+          collectionInfo = CollectionInfo(rowCount = 1, columnCount = allYears.size)
           horizontalScrollAxisRange =
             ScrollAxisRange(value = { scrollState.value }, maxValue = { scrollState.maxValue })
           scrollBy { x, _ ->
@@ -212,89 +193,43 @@ private fun AccessibleChunksLineChart(
       ) {
         Layout(
           content = {
-            if (isChunks) {
-              allYears.forEachIndexed { yearIndex, year ->
-                val parts = seriesEntries.joinToString(", ") { (name, pts) ->
-                  val v = pts[year]?.toDouble() ?: 0.0
-                  val formatted = if (v % 1.0 == 0.0) "${v.toInt()}" else "%.2f".format(v)
-                  "$name $formatted"
-                }
-                Spacer(
-                  Modifier.semantics {
-                    traversalIndex = yearIndex.toFloat()
-                    contentDescription = "year $year, $parts"
-                    collectionItemInfo = CollectionItemInfo(
-                      rowIndex = 0, rowSpan = 1, columnIndex = yearIndex, columnSpan = 1,
-                    )
-                  }
-                )
+            allYears.forEachIndexed { yearIndex, year ->
+              val parts = seriesEntries.joinToString(", ") { (name, pts) ->
+                val v = pts[year]?.toDouble() ?: 0.0
+                val formatted = if (v % 1.0 == 0.0) "${v.toInt()}" else "%.2f".format(v)
+                "$name $formatted"
               }
-            } else {
-              var flatIndex = 0
-              seriesEntries.forEachIndexed { seriesIndex, (seriesName, seriesData) ->
-                seriesData.entries.forEachIndexed { pointIndex, (year, value) ->
-                  val idx = flatIndex++
-                  val v = value.toDouble()
-                  val absVal = if (v >= 0.0) v else -v
-                  val dir = if (v >= 0.0) "above" else "below"
-                  val formatted =
-                    if (absVal % 1.0 == 0.0) "${absVal.toInt()}" else "%.2f".format(absVal)
-                  Spacer(
-                    Modifier.semantics {
-                      traversalIndex = idx.toFloat()
-                      contentDescription =
-                        "$seriesName, $year: $formatted points $dir human performance"
-                      collectionItemInfo =
-                        CollectionItemInfo(
-                          rowIndex = seriesIndex,
-                          rowSpan = 1,
-                          columnIndex = pointIndex,
-                          columnSpan = 1,
-                        )
-                    }
+              Spacer(
+                Modifier.semantics {
+                  traversalIndex = yearIndex.toFloat()
+                  contentDescription = "year $year, $parts"
+                  collectionItemInfo = CollectionItemInfo(
+                    rowIndex = 0, rowSpan = 1, columnIndex = yearIndex, columnSpan = 1,
                   )
                 }
-              }
+              )
             }
           }
         ) { measurables, constraints ->
           val sizePx = nodeSizePx.roundToInt()
           val placeables =
-            if (isChunks) {
-              // Each year's node height spans from the topmost to bottommost series point.
-              allYears.mapIndexed { yearIndex, year ->
-                val yValues = seriesEntries.mapNotNull { (_, pts) -> pts[year]?.toDouble() }
-                val minPy = yValues.minOf { drawState.pointY(it) }
-                val maxPy = yValues.maxOf { drawState.pointY(it) }
-                val spanHeight = (maxPy - minPy + nodeSizePx).roundToInt().coerceAtLeast(sizePx)
-                measurables[yearIndex].measure(Constraints.fixed(sizePx, spanHeight))
-              }
-            } else {
-              measurables.map { it.measure(Constraints.fixed(sizePx, sizePx)) }
+            // Each year's node height spans from the topmost to bottommost series point.
+            allYears.mapIndexed { yearIndex, year ->
+              val yValues = seriesEntries.mapNotNull { (_, pts) -> pts[year]?.toDouble() }
+              val minPy = yValues.minOf { drawState.pointY(it) }
+              val maxPy = yValues.maxOf { drawState.pointY(it) }
+              val spanHeight = (maxPy - minPy + nodeSizePx).roundToInt().coerceAtLeast(sizePx)
+              measurables[yearIndex].measure(Constraints.fixed(sizePx, spanHeight))
             }
           layout(constraints.maxWidth, constraints.maxHeight) {
-            if (isChunks) {
-              allYears.forEachIndexed { yearIndex, year ->
-                val px = drawState.pointX(year.toDouble(), scroll)
-                val yValues = seriesEntries.mapNotNull { (_, pts) -> pts[year]?.toDouble() }
-                val minPy = yValues.minOf { drawState.pointY(it) }
-                placeables[yearIndex].place(
-                  (px - halfPx).roundToInt(),
-                  (minPy - halfPx).roundToInt(),
-                )
-              }
-            } else {
-              var placeableIdx = 0
-              seriesEntries.forEach { (_, seriesData) ->
-                seriesData.entries.forEach { (year, value) ->
-                  val px = drawState.pointX(year.toDouble(), scroll)
-                  val py = drawState.pointY(value.toDouble())
-                  placeables[placeableIdx++].place(
-                    (px - halfPx).roundToInt(),
-                    (py - halfPx).roundToInt(),
-                  )
-                }
-              }
+            allYears.forEachIndexed { yearIndex, year ->
+              val px = drawState.pointX(year.toDouble(), scroll)
+              val yValues = seriesEntries.mapNotNull { (_, pts) -> pts[year]?.toDouble() }
+              val minPy = yValues.minOf { drawState.pointY(it) }
+              placeables[yearIndex].place(
+                (px - halfPx).roundToInt(),
+                (minPy - halfPx).roundToInt(),
+              )
             }
           }
         }
@@ -304,29 +239,29 @@ private fun AccessibleChunksLineChart(
 }
 
 @Composable
-fun AccessibleChunksLineChart(modifier: Modifier = Modifier) {
+fun JetpackComposeAccessibleChunksLineChart(modifier: Modifier = Modifier) {
   val modelProducer = remember { CartesianChartModelProducer() }
   LaunchedEffect(Unit) {
     modelProducer.runTransaction {
       // Learn more: https://patrykandpatrick.com/vmml6t.
-      lineSeries { data.forEach { (_, map) -> series(map.keys, map.values) } }
-      extras { extraStore -> extraStore[LegendLabelKey] = data.keys }
+      lineSeries { chunksData.forEach { (_, map) -> series(map.keys, map.values) } }
+      extras { extraStore -> extraStore[chunksLegendLabelKey] = chunksData.keys }
     }
   }
-  AccessibleChunksLineChart(true, modelProducer, modifier)
+  JetpackComposeAccessibleChunksLineChart(modelProducer, modifier)
 }
 
 @Composable
 @Preview
 private fun Preview() {
   val modelProducer = remember { CartesianChartModelProducer() }
-  // Use `runBlocking` only for previews, which don’t support asynchronous execution.
+  // Use `runBlocking` only for previews, which don't support asynchronous execution.
   runBlocking {
     modelProducer.runTransaction {
       // Learn more: https://patrykandpatrick.com/vmml6t.
-      lineSeries { data.forEach { (_, map) -> series(map.keys, map.values) } }
-      extras { extraStore -> extraStore[LegendLabelKey] = data.keys }
+      lineSeries { chunksData.forEach { (_, map) -> series(map.keys, map.values) } }
+      extras { extraStore -> extraStore[chunksLegendLabelKey] = chunksData.keys }
     }
-}
-  PreviewBox { AccessibleChunksLineChart(true, modelProducer) }
+  }
+  PreviewBox { JetpackComposeAccessibleChunksLineChart(modelProducer) }
 }

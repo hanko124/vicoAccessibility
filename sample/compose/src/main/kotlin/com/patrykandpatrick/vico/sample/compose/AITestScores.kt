@@ -53,10 +53,10 @@ import com.patrykandpatrick.vico.core.common.data.ExtraStore
 import com.patrykandpatrick.vico.core.common.shape.CorneredShape
 import kotlinx.coroutines.runBlocking
 
-private val LegendLabelKey = ExtraStore.Key<Set<String>>()
+internal val aiTestScoresLegendLabelKey = ExtraStore.Key<Set<String>>()
 
 @Composable
-private fun rememberHorizontalLine(): HorizontalLine {
+internal fun rememberHorizontalLine(): HorizontalLine {
   val fill = fill(Color(0xfffdc8c4))
   val line = rememberLineComponent(fill = fill, thickness = 2.dp)
   val labelComponent =
@@ -106,7 +106,7 @@ private fun JetpackComposeAITestScores(
       legend =
         rememberVerticalLegend(
           items = { extraStore ->
-            extraStore[LegendLabelKey].forEachIndexed { index, label ->
+            extraStore[aiTestScoresLegendLabelKey].forEachIndexed { index, label ->
               add(
                 LegendItem(
                   shapeComponent(fill(lineColors[index]), CorneredShape.Pill),
@@ -126,7 +126,7 @@ private fun JetpackComposeAITestScores(
   )
 }
 
-private val data =
+internal val aiTestScoresData =
   mapOf<String, Map<Int, Number>>(
     "Image recognition" to
       mapOf(
@@ -149,13 +149,12 @@ fun JetpackComposeAITestScores(modifier: Modifier = Modifier) {
   LaunchedEffect(Unit) {
     modelProducer.runTransaction {
       // Learn more: https://patrykandpatrick.com/vmml6t.
-      lineSeries { data.forEach { (_, map) -> series(map.keys, map.values) } }
-      extras { extraStore -> extraStore[LegendLabelKey] = data.keys }
+      lineSeries { aiTestScoresData.forEach { (_, map) -> series(map.keys, map.values) } }
+      extras { extraStore -> extraStore[aiTestScoresLegendLabelKey] = aiTestScoresData.keys }
     }
   }
   JetpackComposeAITestScores(modelProducer, modifier)
 }
-
 
 @Composable
 @Preview
@@ -165,8 +164,8 @@ private fun Preview() {
   runBlocking {
     modelProducer.runTransaction {
       // Learn more: https://patrykandpatrick.com/vmml6t.
-      lineSeries { data.forEach { (_, map) -> series(map.keys, map.values) } }
-      extras { extraStore -> extraStore[LegendLabelKey] = data.keys }
+      lineSeries { aiTestScoresData.forEach { (_, map) -> series(map.keys, map.values) } }
+      extras { extraStore -> extraStore[aiTestScoresLegendLabelKey] = aiTestScoresData.keys }
     }
   }
   PreviewBox { JetpackComposeAITestScores(modelProducer) }

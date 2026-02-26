@@ -1,3 +1,19 @@
+/*
+ * Copyright 2025 by Patryk Goworowski and Patrick Michalik.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package com.patrykandpatrick.vico.sample.compose
 
 import androidx.compose.foundation.layout.Box
@@ -33,75 +49,26 @@ import com.patrykandpatrick.vico.compose.cartesian.layer.rememberLineCartesianLa
 import com.patrykandpatrick.vico.compose.cartesian.rememberCartesianChart
 import com.patrykandpatrick.vico.compose.cartesian.rememberCartesianChartDrawState
 import com.patrykandpatrick.vico.compose.cartesian.rememberVicoScrollState
-import com.patrykandpatrick.vico.compose.common.component.rememberLineComponent
 import com.patrykandpatrick.vico.compose.common.component.rememberShapeComponent
 import com.patrykandpatrick.vico.compose.common.component.rememberTextComponent
 import com.patrykandpatrick.vico.compose.common.component.shapeComponent
 import com.patrykandpatrick.vico.compose.common.fill
 import com.patrykandpatrick.vico.compose.common.insets
 import com.patrykandpatrick.vico.compose.common.rememberVerticalLegend
-import com.patrykandpatrick.vico.compose.common.shape.rounded
 import com.patrykandpatrick.vico.compose.common.vicoTheme
 import com.patrykandpatrick.vico.core.cartesian.Scroll
 import com.patrykandpatrick.vico.core.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.core.cartesian.axis.VerticalAxis
 import com.patrykandpatrick.vico.core.cartesian.data.CartesianChartModelProducer
 import com.patrykandpatrick.vico.core.cartesian.data.lineSeries
-import com.patrykandpatrick.vico.core.cartesian.decoration.HorizontalLine
 import com.patrykandpatrick.vico.core.cartesian.layer.LineCartesianLayer
 import com.patrykandpatrick.vico.core.common.LegendItem
-import com.patrykandpatrick.vico.core.common.Position
-import com.patrykandpatrick.vico.core.common.data.ExtraStore
 import com.patrykandpatrick.vico.core.common.shape.CorneredShape
 import kotlinx.coroutines.launch
-import kotlin.collections.component1
-import kotlin.collections.component2
-import kotlin.collections.forEachIndexed
 import kotlin.math.roundToInt
 
-private val LegendLabelKey = ExtraStore.Key<Set<String>>()
-
-private val data =
-  mapOf<String, Map<Int, Number>>(
-    "Image recognition" to
-      mapOf(
-        2009 to -100,
-        2012 to -44.16,
-        2014 to -6.8,
-        2015 to 0.69,
-        2016 to 6.62,
-        2018 to 11.69,
-        2019 to 9.52,
-        2020 to 16.45,
-      ),
-    "Nuanced-language interpretation" to mapOf(2019 to -100, 2021 to 2.73, 2022 to 8.2),
-    "Programming" to mapOf(2021 to -100, 2022 to -48.04, 2023 to -12.64, 2024 to -10.00, 2025 to -9.00, 2026 to -5.00)
-  )
-
 @Composable
-private fun rememberHorizontalLine(): HorizontalLine {
-  val fill = fill(Color(0xfffdc8c4))
-  val line = rememberLineComponent(fill = fill, thickness = 2.dp)
-  val labelComponent =
-    rememberTextComponent(
-      margins = insets(start = 6.dp),
-      padding = insets(start = 8.dp, end = 8.dp, bottom = 2.dp),
-      background =
-        shapeComponent(fill, CorneredShape.rounded(bottomLeft = 4.dp, bottomRight = 4.dp)),
-    )
-  return remember {
-    HorizontalLine(
-      y = { 0.0 },
-      line = line,
-      labelComponent = labelComponent,
-      label = { "Human score" },
-      verticalLabelPosition = Position.Vertical.Bottom,
-    )
-  }
-}
-
-@Composable
-private fun AccessibleAITestScoresChart(
+private fun JetpackComposeAccessibleAITestScoresChart(
   modelProducer: CartesianChartModelProducer,
   modifier: Modifier = Modifier,
 ) {
@@ -138,7 +105,7 @@ private fun AccessibleAITestScoresChart(
           legend =
             rememberVerticalLegend(
               items = { extraStore ->
-                extraStore[LegendLabelKey].forEachIndexed { index, label ->
+                extraStore[aiTestScoresLegendLabelKey].forEachIndexed { index, label ->
                   add(
                     LegendItem(
                       shapeComponent(fill(lineColors[index]), CorneredShape.Pill),
@@ -164,7 +131,7 @@ private fun AccessibleAITestScoresChart(
       val scroll = scrollState.value // subscribes to scroll; recomposes on every scroll tick
       val nodeSizePx = with(density) { 48.dp.toPx() }
       val halfPx = nodeSizePx / 2f
-      val seriesEntries = data.entries.toList()
+      val seriesEntries = aiTestScoresData.entries.toList()
 
       Box(
         Modifier.matchParentSize().semantics {
@@ -234,14 +201,14 @@ private fun AccessibleAITestScoresChart(
 }
 
 @Composable
-fun AccessibleAITestScoresChart(modifier: Modifier = Modifier) {
+fun JetpackComposeAccessibleAITestScoresChart(modifier: Modifier = Modifier) {
   val modelProducer = remember { CartesianChartModelProducer() }
   LaunchedEffect(Unit) {
     modelProducer.runTransaction {
       // Learn more: https://patrykandpatrick.com/vmml6t.
-      lineSeries { data.forEach { (_, map) -> series(map.keys, map.values) } }
-      extras { extraStore -> extraStore[LegendLabelKey] = data.keys }
+      lineSeries { aiTestScoresData.forEach { (_, map) -> series(map.keys, map.values) } }
+      extras { extraStore -> extraStore[aiTestScoresLegendLabelKey] = aiTestScoresData.keys }
     }
   }
-  AccessibleAITestScoresChart(modelProducer, modifier)
+  JetpackComposeAccessibleAITestScoresChart(modelProducer, modifier)
 }
