@@ -55,6 +55,7 @@ class Chart(internal val details: Details, internal val content: @Composable (Mo
       val GoldPrices = Details("Gold prices (12/30/2024)", "Yahoo Finance n.d.")
       val AccessibleLineChart = Details("Accessible line chart (TalkBack)")
       val AccessibleLineChartInputTest = Details("Accessible line chart (input test)")
+      val AccessibleChunksLineChart = Details("Accessible line charts chunks")
     }
   }
 }

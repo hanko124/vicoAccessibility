@@ -16,7 +16,8 @@
 
 package com.patrykandpatrick.vico.sample
 
-import com.patrykandpatrick.vico.sample.compose.AccessibleJetpackComposeAccessibleLineChart
+import com.patrykandpatrick.vico.sample.compose.AccessibleChunksLineChart
+import com.patrykandpatrick.vico.sample.compose.AccessibleAITestScoresChart
 import com.patrykandpatrick.vico.sample.compose.JetpackComposeAccessibleLineChart
 import com.patrykandpatrick.vico.sample.compose.JetpackComposeAITestScores
 import com.patrykandpatrick.vico.sample.compose.JetpackComposeBasicColumnChart
@@ -55,7 +56,10 @@ actual val Charts.overridden: LinkedHashMap<UIFramework, List<Chart>>?
           listOf(
             Chart(Chart.Details.AccessibleLineChart) { JetpackComposeAccessibleLineChart(it) },
             Chart(Chart.Details.AccessibleLineChartInputTest) {
-              AccessibleJetpackComposeAccessibleLineChart(it)
+              AccessibleAITestScoresChart(it)
+            },
+            Chart(Chart.Details.AccessibleChunksLineChart) {
+              AccessibleChunksLineChart(it)
             },
           ),
       UIFramework.ComposeMultiplatform to ComposeMultiplatform,

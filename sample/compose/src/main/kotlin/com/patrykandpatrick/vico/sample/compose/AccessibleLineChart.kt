@@ -165,7 +165,6 @@ fun JetpackComposeAccessibleLineChart(modifier: Modifier = Modifier) {
   val modelProducer = remember { CartesianChartModelProducer() }
   LaunchedEffect(Unit) {
     modelProducer.runTransaction {
-      // Learn more: https://patrykandpatrick.com/vmml6t.
       lineSeries { series(chartData.indices.toList(), chartData.map { it.value }) }
     }
   }
