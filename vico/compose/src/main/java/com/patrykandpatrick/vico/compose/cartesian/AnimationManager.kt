@@ -140,7 +140,6 @@ internal class AnimationManager(
 
   // RememberObserver implementation
   override fun onRemembered() {
-    // No setup needed
   }
 
   override fun onForgotten() {

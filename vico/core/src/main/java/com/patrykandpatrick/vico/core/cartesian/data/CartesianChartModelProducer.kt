@@ -218,21 +218,7 @@ public class CartesianChartModelProducer {
    * @suppress
    */
   @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-  public fun hasData(): Boolean {
-    if (lastPartials.isEmpty()) return false
-    // Try to create a temporary model - if it fails due to empty data, we definitively have no meaningful data
-    return try {
-      val tempModel = modelCache.createModel(lastPartials, MutableExtraStore())
-      tempModel != null
-    } catch (_: IllegalArgumentException) {
-      // Model creation failed due to validation (empty series) - no meaningful data
-      false
-    } catch (e: Exception) {
-      // For other exceptions, assume there might be data but creation failed for other reasons
-      android.util.Log.w("ChartReadiness", "Error creating model for data check", e)
-      false
-    }
-  }
+  public fun hasData(): Boolean = lastPartials.isNotEmpty()
 
   /**
    * Checks if this producer has any registered charts.
@@ -263,22 +249,6 @@ public class CartesianChartModelProducer {
     val currentState = renderingFlow.value
     return currentState is RenderingState.Rendered && currentState.chartId == chartId
   }
-
-  /**
-   * Suspends until all currently registered charts have completed rendering.
-   * This is useful when you have multiple charts and need to wait for all of them.
-   */
-  public suspend fun awaitAllChartsRendered() {
-    // If no charts are registered, consider all rendered
-    if (!hasRegisteredCharts()) return
-    
-    // Wait for all registered charts to report rendered state
-    // This is a simplified version - in practice, we'd need to track which charts we're waiting for
-    renderingFlow
-      .filter { state -> state is RenderingState.Rendered }
-      .first()
-  }
-
 
   /**
    * (1) Creates a [Transaction], (2) invokes [block], and (3) runs a data update, returning once
@@ -357,8 +327,6 @@ public class CartesianChartModelProducer {
     fun isRegistered(key: Any): Boolean = updateReceivers.containsKey(key)
 
     fun hasReceivers(): Boolean = updateReceivers.isNotEmpty()
-
-    fun getReceiverCount(): Int = updateReceivers.size
   }
 
   private inner class UpdateReceiver(
@@ -436,7 +404,6 @@ private class ModelCache {
     }
   }
 }
-
 
 internal object PreviewContextKey : CoroutineContext.Key<PreviewContext>
 

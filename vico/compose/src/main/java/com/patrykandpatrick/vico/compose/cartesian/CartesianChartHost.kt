@@ -146,14 +146,11 @@ public fun CartesianChartHost(
     ranges.reset()
     chart.updateRanges(ranges, model)
   }
-  // Create a dummy producer for static models (no rendering state tracking needed)
-  val dummyProducer = remember { CartesianChartModelProducer() }
-
   CartesianChartHostBox(modifier) {
     CartesianChartHostImpl(
       chart = chart,
       model = model,
-      modelProducer = dummyProducer,
+      modelProducer = null,
       scrollState = scrollState,
       zoomState = zoomState,
       ranges = ranges.toImmutable(),
@@ -167,7 +164,7 @@ public fun CartesianChartHost(
 internal fun CartesianChartHostImpl(
   chart: CartesianChart,
   model: CartesianChartModel,
-  modelProducer: CartesianChartModelProducer,
+  modelProducer: CartesianChartModelProducer?,
   scrollState: VicoScrollState,
   zoomState: VicoZoomState,
   ranges: CartesianChartRanges,
@@ -262,15 +259,11 @@ internal fun CartesianChartHostImpl(
     canvasSize.height = size.height
 
     layerDimensions.clear()
-    
-    // Emit preparing state
-    modelProducer.emitRenderingState(RenderingState.Preparing(chart.id))
-    
+    modelProducer?.emitRenderingState(RenderingState.Preparing(chart.id))
     chart.prepare(measuringContext, layerDimensions)
 
     if (chart.layerBounds.isEmpty) {
-      // Still emit rendered state even for empty charts
-      modelProducer.emitRenderingState(RenderingState.Rendered(chart.id))
+      modelProducer?.emitRenderingState(RenderingState.Rendered(chart.id))
       return@Canvas
     }
 
@@ -292,9 +285,7 @@ internal fun CartesianChartHostImpl(
         zoomState.value,
       )
 
-    // Emit rendering state
-    modelProducer.emitRenderingState(RenderingState.Rendering(chart.id))
-    
+    modelProducer?.emitRenderingState(RenderingState.Rendering(chart.id))
     chart.draw(drawingContext)
 
     val yRange = ranges.getYRange(null)
@@ -308,9 +299,7 @@ internal fun CartesianChartHostImpl(
       yLength = yRange.length,
     )
 
-    // Emit rendered state after drawing completes
-    modelProducer.emitRenderingState(RenderingState.Rendered(chart.id))
-    
+    modelProducer?.emitRenderingState(RenderingState.Rendered(chart.id))
     measuringContext.reset()
   }
 }
